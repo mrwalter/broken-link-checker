@@ -38,6 +38,72 @@ blc path/to/index.html -ro
 
 **Note:** HTTP proxies are not directly supported. If your network is configured incorrectly with no resolution in sight, you could try using a [container with proxy settings](https://docs.docker.com/network/proxy/).
 
+### Docker
+
+Build and run locally without publishing:
+
+```shell
+docker build --pull -t broken-link-checker:tls-fix .
+docker run --rm broken-link-checker:tls-fix -o https://home.ttic.edu/~mwalter/
+```
+
+The image installs the published `broken-link-checker@0.7.8` CLI, including its
+`bhttp` HTTP dependency. It does not compile this repository's development
+0.8.x source or use its `got` dependency. The CLI entrypoint remains `blc`.
+
+The image uses Node 24 and Debian's `ca-certificates` package.
+`NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt` adds the OS trust store
+to Node's bundled roots while preserving certificate and hostname verification.
+The previous Ubuntu 20.04 image installed Node 10.19.0; its certificate trust
+failed for `https://cs.uchicago.edu/` with `UNABLE_TO_GET_ISSUER_CERT_LOCALLY`.
+The published checker's error table does not recognize that TLS code, so it
+reports `BLC_UNKNOWN`. Other failures can also produce `BLC_UNKNOWN`.
+Do not work around trust errors by disabling TLS verification.
+
+Run the image regression test (requires network access):
+
+```shell
+docker run --rm --entrypoint node \
+  -v "$PWD/scripts/test-image.cjs:/tmp/test-image.cjs:ro" \
+  broken-link-checker:tls-fix /tmp/test-image.cjs
+```
+
+This tests native HTTPS and the installed checker against the Chicago CS and
+TTIC sites, then verifies that both reject a local self-signed certificate.
+Rebuild periodically with `--pull --no-cache` to refresh the runtime and OS CAs.
+The existing `make build` target publishes a multi-architecture image; it is
+not a local-only build. Jenkins must pull the updated registry image after it
+is published to receive the fix.
+
+#### Scheduled image updates
+
+`.github/workflows/docker.yml` rebuilds every Monday at 09:23 UTC and supports
+manual runs from **Actions → Rebuild Docker image → Run workflow**. It builds
+both `linux/amd64` and `linux/arm64` with `--pull --no-cache`, tests TLS and CLI
+startup on each, then publishes the exact tested images to Docker Hub. Both
+`latest` and a unique date/commit/run tag identify the multi-platform release.
+Failed builds or tests leave `latest` unchanged.
+
+To enable publication, merge the workflow, Dockerfile, and smoke test onto the
+default branch and configure **Settings → Secrets and variables → Actions**:
+
+- Repository variable `DOCKERHUB_USERNAME`: `mrwalter` (or an authorized account).
+- Repository secret `DOCKERHUB_TOKEN`: a Docker Hub access token with write access
+  to `mrwalter/broken-link-checker`.
+
+Run the workflow manually once to verify credentials and publication. Enable
+GitHub Actions failure notifications for the account responsible for maintenance.
+GitHub may delay scheduled jobs and disables schedules in public repositories
+after 60 days without repository activity; monitor runs and re-enable the workflow
+if necessary. See [GitHub's schedule documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+
+Have Jenkins fetch the newest tested release instead of reusing its cached image:
+
+```shell
+docker run --rm --pull=always mrwalter/broken-link-checker:latest \
+  -o https://home.ttic.edu/~mwalter/
+```
+
 ### Programmatic API
 To install, type this at the command line:
 ```shell
