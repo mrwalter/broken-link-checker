@@ -1,6 +1,13 @@
 name: Rebuild Docker image
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - scripts/test-image.cjs
+      - .github/workflows/docker.yml
   schedule:
     # Mondays at 09:23 UTC; avoid the busiest start-of-hour period.
     - cron: '23 9 * * 1'

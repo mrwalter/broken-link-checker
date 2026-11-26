@@ -77,7 +77,8 @@ is published to receive the fix.
 
 #### Scheduled image updates
 
-`.github/workflows/docker.yml` rebuilds every Monday at 09:23 UTC and supports
+`.github/workflows/docker.yml` rebuilds every Monday at 09:23 UTC, on Docker-related
+changes pushed to `main`, and supports
 manual runs from **Actions → Rebuild Docker image → Run workflow**. It builds
 both `linux/amd64` and `linux/arm64` with `--pull --no-cache`, tests TLS and CLI
 startup on each, then publishes the exact tested images to Docker Hub. Both
