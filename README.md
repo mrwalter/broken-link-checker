@@ -137,6 +137,8 @@ Jenkins needs the Pipeline, Git, and Credentials Binding plugins.
 
 The script re-enables only `disabled_inactivity`, preserves manual disables,
 and fails the Jenkins job if the release fails or takes more than 40 minutes.
+If GitHub initially returns 404 for the newly dispatched run, the script retries
+the status request for up to two minutes without dispatching another build.
 An expired credential or API/network error also fails the job; configure Jenkins
 failure notifications. A timeout does not cancel the remote GitHub run, so check
 its status before retrying. Keep this job separate from the website link check.

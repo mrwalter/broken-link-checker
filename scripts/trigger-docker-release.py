@@ -11,6 +11,12 @@ BASE = "https://api.github.com/repos/mrwalter/broken-link-checker/actions"
 WORKFLOW = "/workflows/docker.yml"
 
 
+class GitHubError(RuntimeError):
+    def __init__(self, method, path, status):
+        self.status = status
+        super().__init__(f"GitHub {method} {path}: HTTP {status}")
+
+
 def github(method, path, body=None):
     token = os.environ.get("GITHUB_TOKEN")
     if not token:
@@ -33,7 +39,7 @@ def github(method, path, body=None):
             return json.loads(data) if data else None
     except HTTPError as error:
         # Never include request headers or the token in error output.
-        raise RuntimeError(f"GitHub {method} {path}: HTTP {error.code}") from None
+        raise GitHubError(method, path, error.code) from None
     except URLError:
         raise RuntimeError("Could not reach GitHub; check network connectivity.") from None
 
@@ -53,9 +59,19 @@ def run(api=github, sleep=time.sleep, clock=time.monotonic, timeout=2400):
         raise RuntimeError("Dispatch did not return a run ID; inspect GitHub Actions before retrying.")
     print(f"Watching https://github.com/mrwalter/broken-link-checker/actions/runs/{run_id}", flush=True)
     deadline = clock() + timeout
+    visibility_deadline = deadline - timeout + 120
     previous = None
     while clock() < deadline:
-        result = api("GET", f"/runs/{run_id}")
+        try:
+            result = api("GET", f"/runs/{run_id}")
+        except GitHubError as error:
+            # Dispatch may return before the run is visible to the status API.
+            # Retry only this GET, never the dispatch or authentication errors.
+            if error.status != 404 or previous is not None or clock() >= visibility_deadline:
+                raise
+            print("Waiting for the dispatched run to become visible in GitHub...", flush=True)
+            sleep(15)
+            continue
         status = result["status"]
         if status != previous:
             print(f"GitHub run: {status}", flush=True)

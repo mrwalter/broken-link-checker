@@ -60,6 +60,50 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "Timed out"):
             release.run(api=api, clock=Mock(side_effect=[0, 2401]))
 
+    def test_initial_404_retries_same_run_without_redispatch(self):
+        api = Mock(side_effect=[
+            {"state": "active"}, {"workflow_run_id": 123},
+            release.GitHubError("GET", "/runs/123", 404),
+            {"status": "completed", "conclusion": "success"},
+        ])
+        sleep = Mock()
+        release.run(api=api, sleep=sleep, clock=lambda: 0)
+        sleep.assert_called_once_with(15)
+        self.assertEqual(sum(c.args[0] == "POST" for c in api.call_args_list), 1)
+        self.assertEqual([c.args for c in api.call_args_list[2:]],
+                         [("GET", "/runs/123"), ("GET", "/runs/123")])
+
+    def test_persistent_404_fails_after_visibility_deadline(self):
+        api = Mock(side_effect=[
+            {"state": "active"}, {"workflow_run_id": 123},
+            release.GitHubError("GET", "/runs/123", 404),
+        ])
+        with self.assertRaisesRegex(release.GitHubError, "404"):
+            release.run(api=api, clock=Mock(side_effect=[0, 120, 120]))
+
+    def test_authorization_errors_are_not_retried(self):
+        for status in [401, 403]:
+            with self.subTest(status=status):
+                api = Mock(side_effect=[
+                    {"state": "active"}, {"workflow_run_id": 123},
+                    release.GitHubError("GET", "/runs/123", status),
+                ])
+                sleep = Mock()
+                with self.assertRaises(release.GitHubError):
+                    release.run(api=api, sleep=sleep)
+                sleep.assert_not_called()
+
+    def test_404_after_run_was_visible_is_not_retried(self):
+        api = Mock(side_effect=[
+            {"state": "active"}, {"workflow_run_id": 123},
+            {"status": "in_progress"},
+            release.GitHubError("GET", "/runs/123", 404),
+        ])
+        sleep = Mock()
+        with self.assertRaises(release.GitHubError):
+            release.run(api=api, sleep=sleep)
+        sleep.assert_called_once_with(15)
+
 
 if __name__ == "__main__":
     unittest.main()
