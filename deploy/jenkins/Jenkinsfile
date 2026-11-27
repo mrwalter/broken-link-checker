@@ -1,0 +1,26 @@
+pipeline {
+    agent any
+    options {
+        disableConcurrentBuilds()
+        timeout(time: 45, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '20'))
+    }
+    triggers {
+        cron('TZ=America/Chicago\nH 3 * * 1')
+    }
+    stages {
+        stage('Trigger and monitor GitHub release') {
+            steps {
+                withCredentials([string(
+                    credentialsId: 'github-blc-actions',
+                    variable: 'GITHUB_TOKEN'
+                )]) {
+                    sh '''
+                        set +x
+                        python3 scripts/trigger-docker-release.py
+                    '''
+                }
+            }
+        }
+    }
+}

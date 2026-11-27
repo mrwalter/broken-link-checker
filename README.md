@@ -105,6 +105,42 @@ docker run --rm --pull=always mrwalter/broken-link-checker:latest \
   -o https://home.ttic.edu/~mwalter/
 ```
 
+#### Scheduling from Jenkins
+
+`deploy/jenkins/Jenkinsfile` provides a separate weekly release job. It calls
+GitHub; Docker builds and Docker Hub credentials remain in GitHub Actions.
+The Jenkins agent needs Git, Python 3, and HTTPS access to `api.github.com`.
+Jenkins needs the Pipeline, Git, and Credentials Binding plugins.
+
+1. Create a GitHub **fine-grained personal access token** owned by `mrwalter`.
+   Select only `broken-link-checker` and grant repository **Actions: Read and
+   write**. Choose an expiration date and arrange renewal before it expires.
+2. In Jenkins, open **Manage Jenkins → Credentials**, select the appropriate
+   credential store/domain, and add **Secret text**. Paste the token as the
+   secret and use ID `github-blc-actions`. Do not put the token in the repository.
+3. Create a new **Pipeline** job named `Rebuild broken-link-checker image`.
+   Choose **Pipeline script from SCM → Git**, repository URL
+   `https://github.com/mrwalter/broken-link-checker.git`, branch `*/main`, and
+   script path `deploy/jenkins/Jenkinsfile`. Public checkout needs no credential;
+   the pipeline binds the API token separately.
+4. Save and click **Build Now** once. The initial run installs the weekly
+   schedule: Monday during the 03:00 hour in `America/Chicago`. A successful job
+   means the corresponding GitHub release completed successfully, not merely
+   that the request was accepted. The console prints the exact GitHub run link.
+5. After the first successful Jenkins run, remove the `schedule:` section from
+   `.github/workflows/docker.yml` to avoid duplicate weekly builds. Keep `push`
+   and `workflow_dispatch`. The GitHub schedule remains enabled during setup.
+
+The script re-enables only `disabled_inactivity`, preserves manual disables,
+and fails the Jenkins job if the release fails or takes more than 40 minutes.
+An expired credential or API/network error also fails the job; configure Jenkins
+failure notifications. A timeout does not cancel the remote GitHub run, so check
+its status before retrying. Keep this job separate from the website link check.
+
+Run the script's offline tests with
+`python3 scripts/test-trigger-docker-release.py`.
+API behavior follows [GitHub's workflow endpoints](https://docs.github.com/en/rest/actions/workflows).
+
 ### Programmatic API
 To install, type this at the command line:
 ```shell
