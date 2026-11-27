@@ -109,7 +109,11 @@ docker run --rm --pull=always mrwalter/broken-link-checker:latest \
 
 `deploy/jenkins/Jenkinsfile` provides a separate weekly release job. It calls
 GitHub; Docker builds and Docker Hub credentials remain in GitHub Actions.
-The Jenkins agent needs Git, Python 3, and HTTPS access to `api.github.com`.
+The Jenkins agent needs Git and access to Docker, as used by the link-check job.
+The helper runs in `python:3.13-slim`; Python need not be installed in Jenkins.
+The container needs HTTPS access to `api.github.com`, and Docker needs access
+to Docker Hub. The script is passed over standard input, so no host workspace
+mount is required. The GitHub token is passed through an environment variable.
 Jenkins needs the Pipeline, Git, and Credentials Binding plugins.
 
 1. Create a GitHub **fine-grained personal access token** owned by `mrwalter`.

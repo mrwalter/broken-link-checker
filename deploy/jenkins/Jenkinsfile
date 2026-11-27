@@ -17,7 +17,10 @@ pipeline {
                 )]) {
                     sh '''
                         set +x
-                        python3 scripts/trigger-docker-release.py
+                        docker run --rm --pull=always -i \
+                            --env GITHUB_TOKEN \
+                            python:3.13-slim python3 - \
+                            < scripts/trigger-docker-release.py
                     '''
                 }
             }
