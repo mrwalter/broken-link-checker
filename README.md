@@ -77,8 +77,9 @@ is published to receive the fix.
 
 #### Scheduled image updates
 
-`.github/workflows/docker.yml` rebuilds every Monday at 09:23 UTC, on Docker-related
-changes pushed to `main`, and supports
+Jenkins triggers weekly rebuilds on Monday during the 03:00 hour in Chicago time.
+`.github/workflows/docker.yml` also rebuilds on Docker-related changes pushed to
+`main` and supports
 manual runs from **Actions → Rebuild Docker image → Run workflow**. It builds
 both `linux/amd64` and `linux/arm64` with `--pull --no-cache`, tests TLS and CLI
 startup on each, then publishes the exact tested images to Docker Hub. Both
@@ -94,9 +95,9 @@ default branch and configure **Settings → Secrets and variables → Actions**:
 
 Run the workflow manually once to verify credentials and publication. Enable
 GitHub Actions failure notifications for the account responsible for maintenance.
-GitHub may delay scheduled jobs and disables schedules in public repositories
-after 60 days without repository activity; monitor runs and re-enable the workflow
-if necessary. See [GitHub's schedule documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule).
+The weekly timer runs in Jenkins rather than GitHub, avoiding dependence on
+GitHub's inactivity-limited schedule. Jenkins monitors each dispatched run and
+can re-enable a workflow disabled for inactivity.
 
 Have Jenkins fetch the newest tested release instead of reusing its cached image:
 
@@ -131,9 +132,9 @@ Jenkins needs the Pipeline, Git, and Credentials Binding plugins.
    schedule: Monday during the 03:00 hour in `America/Chicago`. A successful job
    means the corresponding GitHub release completed successfully, not merely
    that the request was accepted. The console prints the exact GitHub run link.
-5. After the first successful Jenkins run, remove the `schedule:` section from
-   `.github/workflows/docker.yml` to avoid duplicate weekly builds. Keep `push`
-   and `workflow_dispatch`. The GitHub schedule remains enabled during setup.
+
+GitHub has no separate weekly timer; its `push` and `workflow_dispatch` triggers
+remain enabled. Keep the Jenkins job enabled for weekly releases.
 
 The script re-enables only `disabled_inactivity`, preserves manual disables,
 and fails the Jenkins job if the release fails or takes more than 40 minutes.
